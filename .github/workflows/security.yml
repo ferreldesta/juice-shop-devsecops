@@ -103,6 +103,7 @@ jobs:
           rc=0
           docker run --rm \
             --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" \
             --mount "type=bind,src=$out_dir,dst=/out" \
             "$SEMGREP_IMAGE" semgrep scan \
@@ -117,8 +118,22 @@ jobs:
             || rc=$?
 
           case "$rc" in
-            0) echo "No findings." ;;
-            1) echo "::warning title=semgrep::Findings found." ;;
+            0|1)
+              missing=0
+              for report in "$JSON_PATH" "$SARIF_PATH"; do
+                if ! test -s "$report"; then
+                  echo "::error title=semgrep::Report $report is missing or empty (exit code $rc). The scan did not complete correctly."
+                  missing=1
+                fi
+              done
+              [ "$missing" -eq 0 ] || exit 1
+
+              if [ "$rc" -eq 0 ]; then
+                echo "No findings."
+              else
+                echo "::warning title=semgrep::Findings found."
+              fi
+              ;;
             *) echo "::error title=semgrep::semgrep failed with exit code $rc. The scan did not run correctly."
                exit "$rc" ;;
           esac
