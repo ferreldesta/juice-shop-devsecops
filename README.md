@@ -16,7 +16,7 @@ I run each scanner by hand and triage its output before adding it to CI. For eve
 |---|---|---|
 | 0 | Setup: full-history clone, Docker image bound to `127.0.0.1`, Dockerfile review | Done |
 | 1 | Run each scanner by hand and triage the results | Done |
-| 2 | GitHub Actions: one job per tool, own workflows only | In progress |
+| 2 | GitHub Actions: one job per tool, own workflows only | In progress. Gitleaks and Semgrep run in CI. |
 | 3 | SARIF upload to code scanning and a build gate that fails on findings | Planned |
 | 4 | Bash script that parses scanner output and decides pass or fail | Planned |
 | 5 | STRIDE threat model and a manual code review report | Planned |
@@ -27,7 +27,7 @@ I run each scanner by hand and triage its output before adding it to CI. For eve
 | Tool | Category | What it scans |
 |---|---|---|
 | [gitleaks](https://github.com/gitleaks/gitleaks) | Secret scanning | Every commit on every ref, including deleted files |
-| [Semgrep](https://semgrep.dev) | SAST | TypeScript source, GitHub Actions workflows and Terraform, with `p/typescript` and `p/owasp-top-ten` |
+| [Semgrep](https://semgrep.dev) | SAST | TypeScript source, GitHub Actions workflows and Terraform, with `p/typescript` and `p/owasp-top-ten`. CI saves JSON and SARIF from one scan. |
 | [Trivy](https://trivy.dev) | SCA and misconfiguration | npm dependencies (`trivy fs`) and the built container image (`trivy image`) |
 | [OWASP ZAP](https://www.zaproxy.org) | DAST | The running app, with a passive baseline scan on an isolated Docker network |
 
@@ -43,6 +43,15 @@ I run each scanner by hand and triage its output before adding it to CI. For eve
 - A 403 page leaks an Express stack trace with the install path and the exact location of the file filter. ZAP crawled it but raised nothing, because its error-disclosure patterns cover PHP, Java and ASP.NET, not Node.js.
 - The tools disagree on exit codes. gitleaks returns 1 for a leak and also for a tool error. Semgrep and Trivy return 0 on findings unless told otherwise. ZAP baseline returns 1 for FAIL, 2 for WARN and 3 for errors. The Phase 3 gate has to handle each one separately: `--exit-code 2` for gitleaks and Trivy so a finding never looks like a crash, and `--error` for Semgrep.
 
+## Phase 2 findings
+
+- Gitleaks missed a Vagrant key that the local scan found. The key was on a ref I only had locally, so the runner could not fetch it even with full history enabled.
+- I set a dedicated exit code for Gitleaks findings so CI can warn on leaks and fail on scanner errors.
+- I pin the Semgrep image by digest so a tag update cannot change the scanner in CI.
+- The digest does not pin the Semgrep rules. They are downloaded on every run, so a finding can disappear without any code change and look fixed.
+- The first Semgrep run failed when it tried to write to a directory the container user could not access. I set `HOME=/tmp` so the scanner could write its log and settings.
+- The crash returned exit code `1`, which Semgrep also uses for findings. I require both reports to exist and be nonempty before treating exit code `0` or `1` as a completed scan.
+
 ## Notes
 
 - [NOTES.en.md](NOTES.en.md): a short summary of what I learned in Phases 0 and 1. The Indonesian original is [NOTES.md](NOTES.md).
@@ -52,5 +61,6 @@ I run each scanner by hand and triage its output before adding it to CI. For eve
   - [Semgrep](notes/semgrep.md)
   - [Trivy](notes/trivy.md)
   - [ZAP](notes/zap.md)
+  - [GitHub Actions](notes/ci.md)
 
-Raw scanner output stays on my machine. `reports/raw/` is in `.gitignore` because the raw gitleaks report contains secrets in clear text. I will commit only redacted reports and summaries.
+I keep raw local scanner output out of Git. `reports/raw/` is in `.gitignore` because the raw gitleaks report contains secrets in clear text. I will commit only redacted reports and summaries.
