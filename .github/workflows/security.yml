@@ -148,3 +148,78 @@ jobs:
             ${{ env.SARIF_PATH }}
           retention-days: 7
           if-no-files-found: error
+
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      TRIVY_VERSION: "0.76.2"
+      REPORT_PATH: reports/workflow/trivy.json
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install trivy ${{ env.TRIVY_VERSION }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          tarball="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          checksums="trivy_${TRIVY_VERSION}_checksums.txt"
+
+          curl -sSfL -O "${base}/${tarball}"
+          curl -sSfL -O "${base}/${checksums}"
+          sha256sum --check --ignore-missing "$checksums"
+          tar -xzf "$tarball" trivy
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Create lock files
+        working-directory: ${{ github.workspace }}
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm --prefix frontend install --package-lock-only --ignore-scripts
+
+          test -s package-lock.json
+          test -s frontend/package-lock.json
+
+      - name: Scan filesystem
+        working-directory: ${{ github.workspace }}
+        run: |
+          mkdir -p "$(dirname "$REPORT_PATH")"
+          trivy version
+
+          rc=0
+          trivy fs \
+            --scanners vuln,secret,misconfig \
+            --include-dev-deps \
+            --skip-dirs reports \
+            --format json \
+            --output "$REPORT_PATH" \
+            --exit-code 2 \
+            . || rc=$?
+
+          case "$rc" in
+            0) echo "No security findings." ;;
+            2) echo "::warning title=Trivy::Security findings detected." ;;
+            *) echo "::error title=Trivy::Trivy failed with exit code $rc. The scan did not run correctly."
+               exit "$rc" ;;
+          esac
+
+          test -s "$REPORT_PATH"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-report
+          path: ${{ env.REPORT_PATH }}
+          retention-days: 7
+          if-no-files-found: error
