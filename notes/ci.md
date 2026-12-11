@@ -68,3 +68,24 @@ Pelajarannya:
 git rebase master artinya pindahkan branch yang sedang aktif supaya berdiri di atas master. Yang dipindah branch-ku, master cuma jadi patokan. Commit di branch diputar ulang dan dapat SHA baru, jadi jangan rebase branch yang sudah di-push dan dipakai orang lain. Di tim, git fetch dulu lalu git rebase origin/master.
 
 Kesalahan yang sempat terjadi: aku push dulu baru commit. git add dan git commit cuma bekerja di laptop, GitHub baru tahu setelah push. Akibatnya gh pr create gagal dengan No commits between master and phase2/gitleaks.
+
+## Langkah 2: security.yml dengan job Semgrep
+
+Di [PR #2](https://github.com/ferreldesta/juice-shop-devsecops/pull/2), aku menjalankan Semgrep dari image yang dipin ke digest. Satu scan menghasilkan JSON dan SARIF dalam artifact semgrep-report. Job lulus di PR dan setelah merge ke master.
+
+Run pertama crash karena Semgrep tidak bisa menulis ke HOME di container. Crash itu mengembalikan kode 1, sama seperti scan yang menemukan temuan. Aku set HOME ke /tmp dan mengecek bahwa JSON dan SARIF sama-sama ada dan berisi sebelum menafsirkan kode 0 atau 1. Upload tetap dicoba saat scan gagal supaya report yang sempat dibuat bisa diperiksa.
+
+### Engine terkunci, rules tidak
+Digest mengunci image Semgrep dan SHA mengunci kodeku, tapi p/typescript dan p/owasp-top-ten diunduh dari registry setiap run. Jadi hasil scan bisa berubah padahal kodeku sama. Arah yang bahaya adalah temuan yang berkurang. Kalau rule SQLi hilang, pipeline tetap hijau dan bug-nya terkesan sudah diperbaiki. Solusinya vendoring: file rule disimpan di repo dan di-update lewat PR yang direview.
+
+### Kalau image scanner-nya jahat
+Mount readonly di /src mencegah image mengubah source. Dua hal masih bisa dilakukan:
+- Membaca source lalu mengirimnya keluar, karena container punya akses internet. Dampaknya kecil di repo public, tapi di repo private ini kebocoran.
+- Memalsukan report, karena /out bisa ditulis. JSON dan SARIF tanpa temuan plus exit 0 akan lolos, karena cek test -s hanya memastikan file ada dan berisi.
+
+Digest tidak menolong kalau image sudah jahat sejak aku pin. Digest cuma menjamin isinya tidak berubah.
+
+Dua masalah ini terhubung. Selama rules diunduh, container butuh internet. Kalau rules di-vendor, hasil scan lebih stabil dan container bisa jalan dengan --network none. Report palsu tetap tidak tercegah, jadi image-nya tetap harus dari sumber yang kupercaya.
+
+### Untuk fase berikutnya
+- Sebelum gate di Fase 3: pertimbangkan vendoring rules dan --network none.
