@@ -180,15 +180,24 @@ jobs:
           sha256sum --check --ignore-missing "$checksums"
           tar -xzf "$tarball" trivy
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
 
       - name: Create lock files
         working-directory: ${{ github.workspace }}
         run: |
-          npm install --package-lock-only --ignore-scripts
-          npm --prefix frontend install --package-lock-only --ignore-scripts
+          node --version
+          npm --version
 
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           test -s package-lock.json
-          test -s frontend/package-lock.json
+
+          cd frontend
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          test -s package-lock.json
 
       - name: Scan filesystem
         working-directory: ${{ github.workspace }}
