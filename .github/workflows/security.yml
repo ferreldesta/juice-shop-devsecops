@@ -232,3 +232,76 @@ jobs:
           path: ${{ env.REPORT_PATH }}
           retention-days: 7
           if-no-files-found: error
+
+  trivy-image:
+    name: Trivy image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      TRIVY_VERSION: "0.76.2"
+      REPORT_PATH: reports/workflow/trivy-image.json
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install trivy ${{ env.TRIVY_VERSION }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          tarball="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          checksums="trivy_${TRIVY_VERSION}_checksums.txt"
+
+          curl -sSfL -O "${base}/${tarball}"
+          curl -sSfL -O "${base}/${checksums}"
+          sha256sum --check --ignore-missing "$checksums"
+          tar -xzf "$tarball" trivy
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Build image
+        working-directory: ${{ github.workspace }}
+        run: |
+          image_ref="juice-shop:$GITHUB_SHA"
+          docker build --tag "$image_ref" .
+          echo "IMAGE_REF=$image_ref" >> "$GITHUB_ENV"
+
+      - name: Scan image
+        working-directory: ${{ github.workspace }}
+        run: |
+          mkdir -p "$(dirname "$REPORT_PATH")"
+          trivy version
+
+          rc=0
+          trivy image \
+            --image-src docker \
+            --scanners vuln,secret,misconfig \
+            --image-config-scanners misconfig,secret \
+            --format json \
+            --output "$REPORT_PATH" \
+            --exit-code 2 \
+            "$IMAGE_REF" || rc=$?
+
+          case "$rc" in
+            0) echo "No security findings." ;;
+            2) echo "::warning title=Trivy image::Security findings detected." ;;
+            *) echo "::error title=Trivy image::Trivy failed with exit code $rc. The scan did not run correctly."
+               exit "$rc" ;;
+          esac
+
+          test -s "$REPORT_PATH"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-image-report
+          path: ${{ env.REPORT_PATH }}
+          retention-days: 7
+          if-no-files-found: error
