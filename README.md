@@ -16,7 +16,7 @@ I run each scanner by hand and triage its output before adding it to CI. For eve
 |---|---|---|
 | 0 | Setup: full-history clone, Docker image bound to `127.0.0.1`, Dockerfile review | Done |
 | 1 | Run each scanner by hand and triage the results | Done |
-| 2 | GitHub Actions: one job per tool, own workflows only | In progress. Gitleaks and Semgrep run in CI. |
+| 2 | GitHub Actions: one job per tool, own workflows only | In progress. Gitleaks, Semgrep and Trivy run in CI. |
 | 3 | SARIF upload to code scanning and a build gate that fails on findings | Planned |
 | 4 | Bash script that parses scanner output and decides pass or fail | Planned |
 | 5 | STRIDE threat model and a manual code review report | Planned |
@@ -28,7 +28,7 @@ I run each scanner by hand and triage its output before adding it to CI. For eve
 |---|---|---|
 | [gitleaks](https://github.com/gitleaks/gitleaks) | Secret scanning | Every commit on every ref, including deleted files |
 | [Semgrep](https://semgrep.dev) | SAST | TypeScript source, GitHub Actions workflows and Terraform, with `p/typescript` and `p/owasp-top-ten`. CI saves JSON and SARIF from one scan. |
-| [Trivy](https://trivy.dev) | SCA and misconfiguration | npm dependencies (`trivy fs`) and the built container image (`trivy image`) |
+| [Trivy](https://trivy.dev) | SCA and misconfiguration | npm dependencies (`trivy fs`) and the built container image (`trivy image`). CI runs them as two parallel jobs. |
 | [OWASP ZAP](https://www.zaproxy.org) | DAST | The running app, with a passive baseline scan on an isolated Docker network |
 
 ## Phase 1 findings
@@ -51,6 +51,9 @@ I run each scanner by hand and triage its output before adding it to CI. For eve
 - The digest does not pin the Semgrep rules. They are downloaded on every run, so a finding can disappear without any code change and look fixed.
 - The first Semgrep run failed when it tried to write to a directory the container user could not access. I set `HOME=/tmp` so the scanner could write its log and settings.
 - The crash returned exit code `1`, which Semgrep also uses for findings. I require both reports to exist and be nonempty before treating exit code `0` or `1` as a completed scan.
+- The repo has no lock file, so the Trivy job generates one with `--ignore-scripts`. The runner's default npm 10 crashed on the frontend lock file, while npm 12 on my laptop did not. I pinned Node 24 with `actions/setup-node`.
+- `trivy image` falls back to remote registries when an image is not found locally. A typo could scan someone else's image and still produce a normal report. I limit it to the local Docker daemon with `--image-src docker`.
+- I kept Trivy's secret scanner despite the overlap with gitleaks. In the image it found a private key in `build/lib/insecurity.js`, a compiled file that is not in Git, so gitleaks cannot see it.
 
 ## Notes
 
