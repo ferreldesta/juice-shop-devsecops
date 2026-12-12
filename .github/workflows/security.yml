@@ -305,3 +305,88 @@ jobs:
           path: ${{ env.REPORT_PATH }}
           retention-days: 7
           if-no-files-found: error
+
+  zap:
+    name: ZAP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      JC_IMAGE: juice-shop:${{ github.sha }}
+      ZAP_IMAGE: zap-local:${{ github.sha }}
+      REPORT_PATH: reports/workflow/Zap.json
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build images
+        run: |
+          docker build -t "$JC_IMAGE" .
+          docker build -f Dockerfile.zap -t "$ZAP_IMAGE" .
+          docker run --rm --entrypoint zap.sh "$ZAP_IMAGE" -version
+
+      - name: Start Juice Shop
+        run: |
+          docker network create --internal zapnet-int
+          docker run -d --name juice --network zapnet-int "$JC_IMAGE"
+
+      - name: Wait for Juice Shop
+        run: |
+          for attempt in {1..12}; do
+            if status=$(docker run --rm --network zapnet-int --entrypoint curl \
+              "$ZAP_IMAGE" -sS -o /dev/null -w '%{http_code}' \
+              --max-time 5 http://juice:3000/) && [[ "$status" == "200" ]]; then
+              echo "Juice Shop is ready."
+              exit 0
+            fi
+
+            echo "Attempt $attempt/12: Juice Shop is still starting."
+            sleep 2
+          done
+
+          docker logs --tail 50 juice
+          exit 1
+
+      - name: ZAP baseline scan
+        run: |
+          out_dir="$GITHUB_WORKSPACE/$(dirname "$REPORT_PATH")"
+          mkdir -p "$out_dir"
+          chmod g+rwx "$out_dir"
+
+          rc=0
+          docker run --rm \
+            --network zapnet-int \
+            --group-add "$(stat -c %g "$out_dir")" \
+            --mount "type=bind,src=$out_dir,dst=/zap/wrk" \
+            "$ZAP_IMAGE" zap-baseline.py \
+            -t http://juice:3000/ \
+            -z "-silent" \
+            -J "$(basename "$REPORT_PATH")" \
+            || rc=$?
+
+          case "$rc" in
+            0) echo "ZAP reported no WARN or FAIL results." ;;
+            1) echo "::error title=ZAP::ZAP reported at least one FAIL finding."
+               exit 1 ;;
+            2) echo "::warning title=ZAP::ZAP reported WARN findings." ;;
+            *) echo "::error title=ZAP::Baseline scan failed with exit code $rc."
+               exit "$rc" ;;
+          esac
+
+          test -s "$REPORT_PATH"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-report
+          path: ${{ env.REPORT_PATH }}
+          retention-days: 7
+          if-no-files-found: error
