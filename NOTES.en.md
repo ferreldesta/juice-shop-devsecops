@@ -49,7 +49,7 @@ Other things that clicked for me: a transitive dependency is fixed through its p
 
 ## ZAP
 
-ZAP tests the running app from the outside. The baseline scan is called passive, but its spider still sends real requests. I ran it on an internal Docker network so Juice Shop could not reach out, and that isolation quietly switched off 4 beta rules that need the internet. The exit code did not change, so the number of loaded rules has to be checked as well.
+I installed pscanrulesBeta when building the ZAP image so the scan could run on an internal network without downloading add-ons. I verified four beta rule IDs in alerts locally and in CI. The exit code alone could not tell me whether those rules ran.
 
 ACAO * looks dangerous, but on its own it cannot steal a session, because CORS forbids the wildcard together with credentials. The classic spider cannot see SPA routes. That is a URL discovery problem, solved by the AJAX spider, not by an active scan. Signature-based rules also do not recognize an Express stack trace.
 
@@ -61,4 +61,4 @@ ACAO * looks dangerous, but on its own it cannot steal a session, because CORS f
 
 ## Next
 
-Phase 2: my own GitHub Actions workflow with one job per tool, starting with gitleaks and Semgrep. The decisions for the gate and CI are in the "Untuk fase berikutnya" (for the next phase) section of each file in notes/.
+In Phase 3 I will upload SARIF and add a build gate for security findings.

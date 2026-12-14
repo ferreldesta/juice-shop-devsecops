@@ -49,7 +49,7 @@ Yang juga baru kupahami: dependency transitive diperbaiki lewat induknya atau ov
 
 ## ZAP
 
-ZAP menguji app yang sedang jalan dari luar. Baseline disebut pasif, tapi spider tetap mengirim request nyata. Aku menjalankannya di network Docker internal supaya Juice Shop tidak bisa keluar, dan ternyata isolasi itu diam-diam mematikan 4 rule beta yang butuh internet. Exit code tidak berubah, jadi jumlah rule yang di-load juga harus dicek.
+Aku memasang pscanrulesBeta saat build image ZAP supaya scan bisa berjalan di jaringan internal tanpa mengunduh add-on. Empat ID rule beta muncul di alert lokal dan CI. Exit code saja tidak cukup untuk membuktikan rule berjalan.
 
 ACAO * terlihat berbahaya, tapi tidak cukup untuk mencuri sesi, karena aturan CORS melarang wildcard dipakai bersama kredensial. Spider klasik buta terhadap route SPA, dan itu masalah penemuan URL yang ditutup dengan AJAX spider, bukan dengan active scan. Rule berbasis signature juga tidak mengenal stack trace Express.
 
@@ -61,4 +61,4 @@ ACAO * terlihat berbahaya, tapi tidak cukup untuk mencuri sesi, karena aturan CO
 
 ## Berikutnya
 
-Fase 2: workflow GitHub Actions sendiri, satu job per tool, mulai dari gitleaks dan Semgrep. Daftar keputusan untuk gate dan CI ada di bagian "Untuk fase berikutnya" di tiap file notes/.
+Fase 3 akan fokus ke upload SARIF dan gate untuk temuan keamanan.

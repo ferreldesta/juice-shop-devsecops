@@ -133,3 +133,25 @@ Temuan paket Debian di image turun dari 68 di Fase 1 menjadi 40, dengan base ima
 - Gate Fase 3: --severity HIGH,CRITICAL dengan --exit-code 2. Temuan Debian tanpa fix ditangani per CVE di .trivyignore dengan exp.
 - Private key di lib/insecurity.ts dipakai app saat jalan, jadi solusinya bukan .dockerignore. Kunci harus dimuat dari luar image saat runtime. Bahas di code review Fase 5.
 - Perketat .dockerignore: infrastructure/, data/static/codefixes/, dan file spec masih ikut ke image.
+
+## Langkah 4 — ZAP baseline
+
+### Kapan aplikasi siap?
+
+Container running belum berarti app siap. Aku pakai curl dari image ZAP di network internal yang sama untuk cek http://juice:3000/. Kalau sampai 12 percobaan belum dapat HTTP 200, job menampilkan 50 baris terakhir log Juice Shop lalu gagal sebelum scan. HTTP 200 hanya membuktikan halaman itu bisa diakses.
+
+### Bukti rule beta berjalan
+
+Di Fase 1, scan di network internal tetap menghasilkan report dan exit 2 walaupun ZAP gagal mengunduh pscanrulesBeta. Aku pindahkan instalasi ke Dockerfile.zap dan menjalankan baseline dengan -z "-silent" di network internal.
+
+Tes lokal tetap exit 2. Yang aku cek di JSON adalah pluginid dari alert. Aku menemukan 10049, 10063, 10110 dan 90004. Keempatnya juga muncul di Zap.json dari artifact zap-report di [PR #6](https://github.com/ferreldesta/juice-shop-devsecops/actions/runs/48995077984) dan [master setelah merge](https://github.com/ferreldesta/juice-shop-devsecops/actions/runs/49216215190).
+
+Perbedaan jumlah alert saja belum membuktikan rule mana yang jalan. Alert dengan ID rule beta membuktikan rule itu jalan pada target ini. Kalau nanti alert hilang, aku perlu cek apakah target berubah atau rule tidak dimuat.
+
+### Exit code dan report
+
+Aku simpan exit code dengan || rc=$?. Exit 1 berarti ada temuan FAIL, 2 berarti WARN tanpa FAIL, dan 3 berarti scan bermasalah. Job gagal untuk FAIL dan error. Kalau aku pakai || rc=0, semuanya terbaca bersih. Untuk exit 0 dan 2, test -s mengecek file ada dan tidak kosong. Teks hello world juga lolos walaupun bukan JSON yang valid.
+
+### Untuk fase berikutnya
+
+- Saat memperbarui image ZAP, cek lagi rule yang dimuat. Workflow saat ini belum memeriksa ID rule secara otomatis.
