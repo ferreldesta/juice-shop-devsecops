@@ -89,3 +89,47 @@ Dua masalah ini terhubung. Selama rules diunduh, container butuh internet. Kalau
 
 ### Untuk fase berikutnya
 - Sebelum gate di Fase 3: pertimbangkan vendoring rules dan --network none.
+
+## Langkah 3: job Trivy fs dan Trivy image
+
+Di PR #4 aku menambah job trivy untuk trivy fs, lalu di PR #5 job trivy-image. Trivy di-install dari release dengan checksum, sama seperti gitleaks. trivy-action tidak kupakai karena action pihak ketiga memang diblokir di repo ini.
+
+### Kenapa dipisah jadi dua job
+trivy fs membaca dependency dari lock file, ditambah file konfigurasi dan secret di repo. trivy image membaca hasil build: paket Debian dari base image, node_modules di dalam image, dan metadata image. Build image makan waktu lebih lama (di run pertama job image sekitar 3 menit, job fs sekitar 1 menit). Dengan dua job, keduanya jalan paralel, dan kalau docker build gagal, scan fs tetap selesai.
+
+### Lock file di CI
+Repo ini tidak punya lock file. Upstream memakai package-lock=false, dan lock file yang kubuat di laptop kena .gitignore, jadi tidak ikut ke GitHub. Tanpa lock file trivy fs buta dan tetap exit 0, sama seperti scan pertama di Fase 1. Karena itu job membuat lock file sendiri dengan npm install --package-lock-only --ignore-scripts untuk root dan frontend, lalu test -s memastikan keduanya ada.
+
+--ignore-scripts wajib. Tanpa flag itu, --package-lock-only tetap menjalankan postinstall milik root, yang di Juice Shop meng-install dan mem-build frontend. Job jadi lambat dan kode dependency ikut jalan di runner.
+
+test -s cukup ditulis tanpa if karena bash di Actions jalan dengan set -e. Begitu test gagal, step langsung berhenti.
+
+Dua run pertama gagal di step ini dengan npm error Cannot read properties of null (reading 'edgesOut'). npm bawaan runner versi 10, dan npm 10 crash saat membuat lock file frontend. npm 11 dan 12 tidak. Aku menambah actions/setup-node dengan Node 24, sama dengan Dockerfile, dan Node 24 membawa npm 11. Tes lokal sempat lolos karena laptopku pakai npm 12. Tool yang tidak di-pin di runner bisa beda versinya dengan di laptop.
+
+Error upload artifact di run itu cuma akibat, karena report tidak pernah dibuat. Kalau run merah, baca step merah yang paling atas dulu.
+
+Supaya tahu Trivy benar-benar melihat, aku cek log-nya. Untuk fs, Number of language-specific files harus 2. Untuk image, Detected OS harus debian.
+
+### Fail-closed: || rc=$? bukan || rc=0
+|| membuat set -e tidak menghentikan step, karena kegagalannya dianggap sudah ditangani. rc=$? menyimpan exit code asli Trivy, jadi case bisa membedakan 0 bersih, 2 ada temuan, dan nilai lain berarti Trivy rusak.
+
+Kalau ditulis || rc=0, rc selalu 0 dan case selalu mencetak No security findings walaupun Trivy menemukan CVE. Itu fail-open. Yang buta bukan Trivy, karena report-nya tetap berisi temuan, tapi job-nya. test -s di akhir hanya menangkap crash yang tidak sempat menulis report, bukan temuan.
+
+### --image-src docker
+Secara default Trivy mencari image berurutan di docker, containerd, podman, lalu remote. Kalau nama image salah ketik dan tidak ada di lokal, Trivy mencoba registry dan bisa memindai image orang lain yang kebetulan bernama sama. Report-nya tetap terlihat normal. Dengan --image-src docker, salah ketik langsung jadi error.
+
+Tag image kubuat dari GITHUB_SHA supaya jelas image itu dari commit mana. Nama lengkapnya dioper ke step scan lewat GITHUB_ENV, jadi build dan scan pasti memakai nama yang sama.
+
+### Secret di hasil build
+Scanner secret di Trivy tetap kubiarkan aktif walaupun sudah ada gitleaks. Di trivy fs hasilnya dobel: kelima secret juga dilaporkan gitleaks (lib/insecurity.ts ketemu di nama lamanya, lib/insecurity.js). Di trivy image hasilnya berguna. Private key ditemukan juga di build/lib/insecurity.js, hasil kompilasi lib/insecurity.ts yang tidak ada di git, jadi gitleaks tidak bisa melihatnya. Artinya rahasia itu ikut terkirim di image yang dirilis.
+
+Trivy menyensor isi secret di report, jadi artifact aman diunggah walaupun repo-ku public.
+
+### Hasil berubah tanpa kode berubah
+Temuan paket Debian di image turun dari 68 di Fase 1 menjadi 40, dengan base image debian 13.8. Dugaanku base image distroless sudah diperbarui sejak Fase 1, tapi ini belum kucek. Kalau benar, ini contoh bahwa rebuild yang membawa patch, scan ulang hanya mendeteksi.
+
+### Untuk fase berikutnya
+- Lock file dibuat ulang setiap run, jadi versi dependency yang dipindai bisa bergeser walaupun package.json tidak berubah.
+- Gate Fase 3: --severity HIGH,CRITICAL dengan --exit-code 2. Temuan Debian tanpa fix ditangani per CVE di .trivyignore dengan exp.
+- Private key di lib/insecurity.ts dipakai app saat jalan, jadi solusinya bukan .dockerignore. Kunci harus dimuat dari luar image saat runtime. Bahas di code review Fase 5.
+- Perketat .dockerignore: infrastructure/, data/static/codefixes/, dan file spec masih ikut ke image.
