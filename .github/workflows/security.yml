@@ -110,6 +110,7 @@ jobs:
             --env HOME=/tmp \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" \
             --mount "type=bind,src=$out_dir,dst=/out" \
+            --workdir /src \
             "$SEMGREP_IMAGE" semgrep scan \
             --config p/typescript \
             --config p/owasp-top-ten \
@@ -118,7 +119,7 @@ jobs:
             --json-output "/out/$(basename "$JSON_PATH")" \
             --sarif-output "/out/$(basename "$SARIF_PATH")" \
             --error \
-            /src \
+            . \
             || rc=$?
 
           case "$rc" in
