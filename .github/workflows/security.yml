@@ -76,6 +76,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
+    permissions:
+      contents: read
+      security-events: write
+
     defaults:
       run:
         shell: bash
@@ -137,6 +141,11 @@ jobs:
             *) echo "::error title=semgrep::semgrep failed with exit code $rc. The scan did not run correctly."
                exit "$rc" ;;
           esac
+
+      - name: Upload SARIF
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ env.SARIF_PATH }}
 
       - name: Upload report
         if: always()
