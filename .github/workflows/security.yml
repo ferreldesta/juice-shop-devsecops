@@ -159,6 +159,52 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  semgrep-gate:
+    name: Semgrep gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      SEMGREP_IMAGE: semgrep/semgrep:1.184.0@sha256:cc1b68266f267878b39739373ea9985b9a78e5d64497dd875c8de100b22695ed
+
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan findings
+        run: |
+          rc=0
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src" \
+            --workdir /src \
+            "$SEMGREP_IMAGE" semgrep scan \
+            --config p/typescript \
+            --config p/owasp-top-ten \
+            --metrics off \
+            --severity ERROR \
+            --baseline-commit "$BASE_SHA" \
+            --error \
+            . \
+            || rc=$?
+
+          case "$rc" in
+            0) echo "No new ERROR findings versus $BASE_SHA." ;;
+            1) echo "::error title=semgrep-gate::New ERROR findings versus $BASE_SHA." ;;
+            *) echo "::error title=semgrep-gate::semgrep failed with exit code $rc. The scan did not run correctly." ;;
+          esac
+          exit "$rc"
+
   trivy:
     name: Trivy
     runs-on: ubuntu-24.04
