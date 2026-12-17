@@ -57,7 +57,8 @@ jobs:
 
           case "$rc" in
             0) echo "No leaks found." ;;
-            2) echo "::warning title=gitleaks::Leaks found." ;;
+            2) echo "::error title=gitleaks::Leaks found."
+               exit "$rc" ;;
             *) echo "::error title=gitleaks::gitleaks failed with exit code $rc. The scan did not run correctly."
                exit "$rc" ;;
           esac
@@ -266,6 +267,7 @@ jobs:
             --scanners vuln,secret,misconfig \
             --include-dev-deps \
             --skip-dirs reports \
+            --severity HIGH,CRITICAL \
             --format json \
             --output "$REPORT_PATH" \
             --exit-code 2 \
@@ -273,7 +275,8 @@ jobs:
 
           case "$rc" in
             0) echo "No security findings." ;;
-            2) echo "::warning title=Trivy::Security findings detected." ;;
+            2) echo "::error title=Trivy::Security findings detected."
+               exit "$rc" ;;
             *) echo "::error title=Trivy::Trivy failed with exit code $rc. The scan did not run correctly."
                exit "$rc" ;;
           esac
@@ -339,6 +342,7 @@ jobs:
             --image-src docker \
             --scanners vuln,secret,misconfig \
             --image-config-scanners misconfig,secret \
+            --severity HIGH,CRITICAL \
             --format json \
             --output "$REPORT_PATH" \
             --exit-code 2 \
@@ -346,7 +350,8 @@ jobs:
 
           case "$rc" in
             0) echo "No security findings." ;;
-            2) echo "::warning title=Trivy image::Security findings detected." ;;
+            2) echo "::error title=Trivy image::Security findings detected."
+               exit "$rc" ;;
             *) echo "::error title=Trivy image::Trivy failed with exit code $rc. The scan did not run correctly."
                exit "$rc" ;;
           esac
