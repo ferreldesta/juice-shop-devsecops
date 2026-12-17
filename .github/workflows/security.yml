@@ -191,6 +191,7 @@ jobs:
             "$SEMGREP_IMAGE" semgrep scan \
             --config p/typescript \
             --config p/owasp-top-ten \
+            --config .github/semgrep-gate-canary.yml \
             --metrics off \
             --severity ERROR \
             --baseline-commit "$BASE_SHA" \
@@ -445,4 +446,18 @@ jobs:
           name: zap-report
           path: ${{ env.REPORT_PATH }}
           retention-days: 7
-          if-no-files-found: error
+          if-no-files-found: errorrc=0
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src" \
+            --workdir /src \
+            "$SEMGREP_IMAGE" semgrep scan \
+            --config p/typescript \
+            --config p/owasp-top-ten \
+            --metrics off \
+            --severity ERROR \
+            --baseline-commit "$BASE_SHA" \
+            --error \
+            . \
+            || rc=$?

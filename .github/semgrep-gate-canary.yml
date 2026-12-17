@@ -1,0 +1,9 @@
+rules:
+  - id: semgrep-gate-canary
+    languages: [typescript]
+    severity: ERROR
+    message: Harmless marker for the Semgrep PR gate test.
+    pattern: 'console.log("semgrep-gate-canary")'
+    paths:
+      include:
+        - /.github/semgrep-gate-canary.ts
