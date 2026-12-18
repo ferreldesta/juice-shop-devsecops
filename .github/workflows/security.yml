@@ -191,6 +191,7 @@ jobs:
             "$SEMGREP_IMAGE" semgrep scan \
             --config p/typescript \
             --config p/owasp-top-ten \
+            --config .github/semgrep-gate-canary.yml \
             --metrics off \
             --severity ERROR \
             --baseline-commit "$BASE_SHA" \
