@@ -17,7 +17,7 @@ I run each scanner by hand and triage its output before adding it to CI. For eve
 | 0 | Setup: full-history clone, Docker image bound to `127.0.0.1`, Dockerfile review | Done |
 | 1 | Run each scanner by hand and triage the results | Done |
 | 2 | GitHub Actions: five jobs across four tools | [Done](https://github.com/ferreldesta/juice-shop-devsecops/actions/runs/49216215190) |
-| 3 | SARIF upload to code scanning and a build gate that fails on findings | Planned |
+| 3 | SARIF upload, a required Semgrep PR gate, and Gitleaks and Trivy failure tests | [Done](evidence/phase3/README.md) |
 | 4 | Bash script that parses scanner output and decides pass or fail | Planned |
 | 5 | STRIDE threat model and a manual code review report | Planned |
 | 6 | Small vulnerable API of my own, with CWE-labelled ground truth | Planned |
@@ -54,6 +54,14 @@ I run each scanner by hand and triage its output before adding it to CI. For eve
 - `trivy image` falls back to remote registries when an image is not found locally. A typo could scan someone else's image and still produce a normal report. I limit it to the local Docker daemon with `--image-src docker`.
 - I kept Trivy's secret scanner despite the overlap with gitleaks. In the image it found a private key in `build/lib/insecurity.js`, a compiled file that is not in Git, so gitleaks cannot see it.
 - I verified that four beta rules ran by checking their alert IDs in the ZAP reports from PR #6 and the merge to master. Both local scans returned `2`, even when the rules were missing.
+
+## Phase 3 evidence
+
+The Semgrep PR gate fails on new ERROR findings compared with the base commit. GitHub requires this check before merging into `master`. I also verified finding-based failures in Gitleaks and both Trivy jobs, then restored their report-only mode after the experiment.
+
+[![PR #13 showing the failed required Semgrep check and disabled merge button](evidence/phase3/05-required-check-blocks-merge.png)](evidence/phase3/README.md)
+
+[View all five screenshots and their GitHub Actions runs](evidence/phase3/README.md).
 
 ## Notes
 
