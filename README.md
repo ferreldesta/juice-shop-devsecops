@@ -18,9 +18,8 @@ I run each scanner by hand and triage its output before adding it to CI. For eve
 | 1 | Run each scanner by hand and triage the results | Done |
 | 2 | GitHub Actions: five jobs across four tools | [Done](https://github.com/ferreldesta/juice-shop-devsecops/actions/runs/49216215190) |
 | 3 | SARIF upload, a required Semgrep PR gate, and Gitleaks and Trivy failure tests | [Done](evidence/phase3/README.md) |
-| 4 | Bash script that parses scanner output and decides pass or fail | Planned |
-| 5 | STRIDE threat model and a manual code review report | Planned |
-| 6 | Small vulnerable API of my own, with CWE-labelled ground truth | Planned |
+| 4 | Bash gate that parses Trivy output, decides pass or fail, and fails closed on bad input | In progress |
+| 5 | STRIDE threat model for one flow (login and basket) and a manual code review report | Planned |
 
 ## Tools
 
